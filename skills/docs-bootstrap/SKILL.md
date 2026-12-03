@@ -5,6 +5,7 @@ description: >-
   for /gh-setup:docs-bootstrap, "빈 repo에 docs 폴더 골격
   스캐폴딩", "scaffold docs structure". Creates empty folders only — never
   migrates a populated docs/.
+disable-model-invocation: true
 allowed-tools: Bash, Read
 license: MIT
 metadata:

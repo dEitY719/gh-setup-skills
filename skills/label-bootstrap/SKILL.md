@@ -5,6 +5,7 @@ description: >-
   /gh-setup:label-bootstrap, "라벨 동기화", "SSOT 라벨 적용",
   "sync repo labels". Labels only — the Projects v2 board is
   gh-setup:kanban-bootstrap.
+disable-model-invocation: true
 allowed-tools: Bash, Read, Grep
 license: MIT
 compatibility:
