@@ -1,6 +1,6 @@
 {
   "name": "gh-setup",
   "description": "One-time GitHub repo initialization — labels, Projects v2 kanban board, docs tree, ADR records, ai-metrics backfill",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "contextFileName": "GEMINI.md"
 }

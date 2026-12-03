@@ -4,6 +4,7 @@ description: >-
   Install and run an ADR system in docs/adr/: rules README, template,
   numbering, supersede, hygiene check. Use for /gh-setup:adr-bootstrap,
   "ADR 체계 깔아줘", "새 ADR 만들어", "add an ADR". Dry-run unless --apply.
+disable-model-invocation: true
 allowed-tools: Bash, Read
 license: MIT
 metadata:

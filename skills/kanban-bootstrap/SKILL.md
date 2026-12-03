@@ -5,6 +5,7 @@ description: >-
   for /gh-setup:kanban-bootstrap, "kanban 보드 셋업",
   "프로젝트 보드 자동화 셋업", "set up the kanban board". Board setup — pure
   label sync is gh-setup:label-bootstrap.
+disable-model-invocation: true
 allowed-tools: Bash, Read, Grep, Skill
 license: MIT
 compatibility:

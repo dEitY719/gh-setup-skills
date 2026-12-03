@@ -5,6 +5,7 @@ description: >-
   automatic capture. Use for /gh-setup:add-ai-metrics,
   "기존 이슈/PR 에 메트릭 소급 부착", "backfill ai-metrics". Backfill only —
   new cards get the footer automatically.
+disable-model-invocation: true
 allowed-tools: Bash, Read, Grep
 license: MIT
 metadata:
