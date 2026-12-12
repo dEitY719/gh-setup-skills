@@ -1,13 +1,13 @@
 """Hermes Agent registration for the `gh-setup` skills plugin.
 
 Registers the six gh-setup skills (five one-time repo-initialization skills
-plus the read-only env-audit) with Hermes' native skill loader so `skill_view("gh-setup:<name>")` can load them on demand.
+plus the read-only env-audit) with Hermes' native skill loader so
+`skill_view("gh-setup:<name>")` can load them on demand.
 
 Unlike superpowers, this plugin injects no session bootstrap context: these
 skills run once, when a repo is new (env-audit on demand), and are always
-explicitly invoked. Paying
-for a bootstrap preamble on every first turn would buy nothing, and three of the
-six mutate a live GitHub repo, which is not something a preamble should nudge
+explicitly invoked. Paying for a bootstrap preamble on every first turn would
+buy nothing, and three of the six mutate a live GitHub repo, which is not something a preamble should nudge
 a model toward.
 """
 
