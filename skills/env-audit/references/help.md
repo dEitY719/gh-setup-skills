@@ -88,8 +88,8 @@ tiers side by side and does not resolve them.
 
 | Code | When |
 |------|------|
-| `0` | Complete. Every tier collected, or the org tier legitimately 403/404/422. No `WARN`. |
-| `2` | Report produced but incomplete: any `total_count` mismatch, or the repo tier, environment discovery, or an environment's page 1 answered 403/404/other (recorded as that tier's access status; the run continues). |
+| `0` | Complete. Every tier collected, or the org tier legitimately 404/422 (owner not an organization). No `WARN`. |
+| `2` | Report produced but incomplete: any `total_count` mismatch, or the org tier answered 403/other, or the repo tier, environment discovery, or an environment's page 1 answered 403/404/other (recorded as that tier's access status; the run continues). |
 | `1` | Fatal, no report and no files: usage error, repo not `owner/repo`, no `origin` and no repo argument, missing `--out-dir`, `gh` not installed or not authenticated for the host (`gh auth status --hostname`), the repo id unreadable, any HTTP failure on page 2 or later, or the 200-page cap. |
 
 ## Non-goals

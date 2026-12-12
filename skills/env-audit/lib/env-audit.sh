@@ -167,7 +167,7 @@ collect() {
 
 JQ_VARS='.total_count, ((.variables // [])[] | [.name, (.value // ""), (.updated_at // "")] | @tsv)'
 JQ_SECRETS='.total_count, ((.secrets // [])[] | [.name, (.updated_at // "")] | @tsv)'
-JQ_ENVS='.total_count, ((.environments // [])[] | .name)'
+JQ_ENVS='.total_count, ((.environments // [])[] | [.name] | @tsv)'
 
 # Per-tier state, parallel arrays indexed by tier number.
 T_LABEL=()
@@ -177,7 +177,8 @@ T_VCOUNT=()
 T_SCOUNT=()
 
 # $1 label, $2 endpoint prefix (+ "variables" / "secrets"), $3 "org" when a
-# 403/404/422 is a legitimate answer rather than an incomplete report.
+# 404/422 (owner not an org) is a legitimate answer rather than an incomplete
+# report. A 403 is incomplete on every tier, org included.
 collect_tier() {
     local i=${#T_LABEL[@]} s
     T_LABEL+=("$1")
@@ -190,7 +191,7 @@ collect_tier() {
     for s in "${T_VSTAT[$i]}" "${T_SSTAT[$i]}"; do
         case "$s" in
         ok) ;;
-        403 | 404 | 422) [ "${3:-}" = org ] || INCOMPLETE=true ;;
+        404 | 422) [ "${3:-}" = org ] || INCOMPLETE=true ;;
         *) INCOMPLETE=true ;;
         esac
     done
@@ -352,6 +353,7 @@ main() {
     else
         while IFS= read -r env; do
             [ -n "$env" ] || continue
+            printf -v env '%b' "$env" # undo @tsv escapes, as table_vars does
             collect_tier "env: $env" "repositories/$repo_id/environments/$(uri_encode "$env")/"
         done <"$TMP/envs"
     fi
@@ -372,8 +374,15 @@ main() {
         printf '# Actions secrets: %s (%s)\n' "$REPO" "$HOST"
         render_details secrets
     } >"$TS"
-    mv -f "$TV" "$VARS_FILE"
-    mv -f "$TS" "$SECRETS_FILE"
+    # Both temps are written; now rename. Never leave this run's variables
+    # file beside a stale secrets file from an earlier run.
+    mv -f "$TV" "$VARS_FILE" || die "cannot replace $VARS_FILE (rename of $TV failed)"
+    TV=""
+    if ! mv -f "$TS" "$SECRETS_FILE"; then
+        rm -f "$VARS_FILE" # this run's own output, just moved into place
+        die "cannot replace $SECRETS_FILE (rename of $TS failed); removed this run's $VARS_FILE"
+    fi
+    TS=""
     chmod 600 "$VARS_FILE" "$SECRETS_FILE"
     render_summary
     render_details both
@@ -395,6 +404,7 @@ self_test() {
 
     # Pure helpers.
     check "uri_encode space+slash" '[ "$(uri_encode "prod eu/1")" = "prod%20eu%2F1" ]'
+    check "uri_encode multibyte as UTF-8" '[ "$(uri_encode "배포")" = "%EB%B0%B0%ED%8F%AC" ]'
     check "uri_encode plain" '[ "$(uri_encode "github-pages")" = "github-pages" ]'
     check "md_cell pipe+newline" '[ "$(md_cell "a|b"$'"'"'\n'"'"'"c")" = "a\\|b<br>c" ]'
     check "parse https" '[ "$(parse_remote https://github.com/o/r.git)" = "github.com o/r" ]'
@@ -459,7 +469,7 @@ FAKE
         { echo "$2"; for ((k = 1; k <= $3; k++)); do printf '%s%02d%s\n' "$4" "$k" "$5"; done; } >"$1"
     }
 
-    # A: 61 rows on a 30-cap server, org 403, 31 paginated envs, conflict.
+    # A: 61 rows on a 30-cap server, org 403 (-> exit 2), 31 paginated envs, conflict.
     local d="$t/a/data"
     mkdir -p "$d"
     rows "$d/repos_o_r_actions_variables" 61 60 VAR $'\tv\t2026-01-01'
@@ -471,7 +481,7 @@ FAKE
     # WIN is jq @tsv output for the value C:\x<newline>y.
     printf '2\nDEPLOY\tyes\t2026-01-01\nWIN\tC:\\\\x\\ny\t2026-01-01\n' >"$d/repositories_42_environments_prod%20eu%2F1_variables"
     run_case a 1
-    check "A exit 0" '[ "$rc" = 0 ]'
+    check "A exit 2 (org 403 is incomplete)" '[ "$rc" = 2 ]'
     check "A 61 vars collected past 30-cap" 'grep -qF "| repo | ok | 61 | 2 |" "$t/a/stdout"'
     check "A page 3 row present" 'grep -qF "| DUP | x\|y |" "$t/a/out/o-r-gh-env-variables.md"'
     check "A no WARN" '! grep -q WARN "$t/a/stderr"'
@@ -483,9 +493,9 @@ FAKE
     check "A @tsv escapes undone" 'grep -qF "| WIN | C:\x<br>y |" "$t/a/stdout"'
     check "A conflict listed" 'grep -qF -- "- repo: DUP" "$t/a/stdout"'
     check "A pipe escaped" 'grep -qF "x\\|y" "$t/a/stdout"'
-    check "A every api call has --hostname" '! grep "^api" "$t/a/log" | grep -qv -- "--hostname h.example"'
+    check "A every api call has --hostname" '[ -z "$(grep "^api" "$t/a/log" | grep -v -- "--hostname h.example")" ]'
     check "A secrets file has no values" '! grep -q "| v |" "$t/a/out/o-r-gh-env-secrets.md"'
-    check "A files mode 600" '[ "$(stat -c %a "$t/a/out/o-r-gh-env-variables.md")" = 600 ]'
+    check "A files mode 600" '[ -n "$(find "$t/a/out/o-r-gh-env-variables.md" "$t/a/out/o-r-gh-env-secrets.md" -perm 600 | sed -n 2p)" ]'
 
     # B: total_count mismatch -> WARN + exit 2; org 422 -> not found.
     d="$t/b/data"
@@ -517,6 +527,15 @@ FAKE
     run_case d 1
     check "D exit 2" '[ "$rc" = 2 ]'
     check "D repo no access" 'grep -qF "| repo | no access (HTTP 403) | - | - |" "$t/d/stdout"'
+
+    # E: org 404, everything else empty -> exit 0 (complete).
+    d="$t/e/data"
+    mkdir -p "$d"
+    echo "0 404" >"$d/repos_o_r_actions_organization-variables.fail"
+    echo "0 404" >"$d/repos_o_r_actions_organization-secrets.fail"
+    run_case e 1
+    check "E exit 0 (org 404 is complete)" '[ "$rc" = 0 ]'
+    check "E org 404 not found" 'grep -qF "| org (shared with repo) | not found (HTTP 404) | - | - |" "$t/e/stdout"'
 
     [ "$fails" -eq 0 ] || { printf '%d self-test(s) failed\n' "$fails"; exit 1; }
     printf 'all self-tests passed\n'

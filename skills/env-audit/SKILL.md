@@ -52,9 +52,9 @@ bash "${SKILL_DIR}/lib/env-audit.sh" [owner/repo] [--host HOST] [--out-dir DIR]
 Exit codes (full table in `references/help.md`):
 
 - `0` complete.
-- `2` report produced but incomplete (a `WARN:` total mismatch, or the
-  repo tier / an environment not accessible). Relay the report and say it is
-  incomplete.
+- `2` report produced but incomplete (a `WARN:` total mismatch, an org
+  403, or the repo tier / an environment not accessible). Relay the report
+  and say it is incomplete.
 - `1` fatal, no report. Quote the `error:` line and stop.
 
 ## Step 3: Relay
