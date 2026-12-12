@@ -234,6 +234,7 @@ table_vars() {
         rest="${line#*$'\t'}"
         value="${rest%%$'\t'*}"
         updated="${rest#*$'\t'}"
+        printf -v value '%b' "$value" # undo @tsv's \t \n \r \\ escapes so the stored value is shown
         printf '| %s | %s | %s |\n' "$(md_cell "$name")" "$(md_cell "$value")" "$(md_cell "$updated")"
     done <"$TMP/$i.vars"
 }
@@ -340,7 +341,8 @@ main() {
         die "gh is not authenticated for $HOST (run: gh auth login --hostname $HOST)"
 
     TMP="$(mktemp -d)"
-    trap 'rm -rf "$TMP"' EXIT
+    TV="" TS=""
+    trap 'rm -rf "$TMP" ${TV:+"$TV"} ${TS:+"$TS"}' EXIT
     local repo_id envs env
     repo_id="$(gh api --hostname "$HOST" "repos/$REPO" --jq .id 2>/dev/null </dev/null)" ||
         die "cannot read repos/$REPO on $HOST (repo id); check the name and token"
@@ -366,14 +368,20 @@ main() {
     VARS_FILE="$base-gh-env-variables.md"
     SECRETS_FILE="$base-gh-env-secrets.md"
     umask 077 # the variables file carries values
+    # Write fresh mktemp files, then rename: never open a pre-existing file at a
+    # predictable /tmp path (another user's file there would receive the values).
+    TV="$(mktemp "$OUT_DIR/.env-audit.XXXXXX")"
+    TS="$(mktemp "$OUT_DIR/.env-audit.XXXXXX")"
     {
         printf '# Actions variables: %s (%s)\n' "$REPO" "$HOST"
         render_details vars
-    } >"$VARS_FILE"
+    } >"$TV"
     {
         printf '# Actions secrets: %s (%s)\n' "$REPO" "$HOST"
         render_details secrets
-    } >"$SECRETS_FILE"
+    } >"$TS"
+    mv -f "$TV" "$VARS_FILE"
+    mv -f "$TS" "$SECRETS_FILE"
     chmod 600 "$VARS_FILE" "$SECRETS_FILE"
     render_summary
     render_details both
@@ -468,7 +476,8 @@ FAKE
     echo "1 403" >"$d/repos_o_r_actions_organization-variables.fail"
     echo "1 403" >"$d/repos_o_r_actions_organization-secrets.fail"
     { echo 31; echo "prod eu/1"; for ((k = 1; k <= 30; k++)); do echo "env$k"; done; } >"$d/repos_o_r_environments"
-    printf '1\nDEPLOY\tyes\t2026-01-01\n' >"$d/repositories_42_environments_prod%20eu%2F1_variables"
+    # WIN is jq @tsv output for the value C:\x<newline>y.
+    printf '2\nDEPLOY\tyes\t2026-01-01\nWIN\tC:\\\\x\\ny\t2026-01-01\n' >"$d/repositories_42_environments_prod%20eu%2F1_variables"
     run_case a 1
     check "A exit 0" '[ "$rc" = 0 ]'
     check "A 61 vars collected past 30-cap" 'grep -qF "| repo | ok | 61 | 2 |" "$t/a/stdout"'
@@ -478,7 +487,8 @@ FAKE
     check "A org detail says not collected" 'grep -qF "_Not collected: no access (HTTP 403)._" "$t/a/stdout"'
     check "A envs paginated (31)" '[ "$(grep -c "^| env: " "$t/a/stdout")" = 31 ]'
     check "A env name url-encoded" 'grep -qF "repositories/42/environments/prod%20eu%2F1/variables" "$t/a/log"'
-    check "A env vars shown" 'grep -qF "| env: prod eu/1 | ok | 1 | 0 |" "$t/a/stdout"'
+    check "A env vars shown" 'grep -qF "| env: prod eu/1 | ok | 2 | 0 |" "$t/a/stdout"'
+    check "A @tsv escapes undone" 'grep -qF "| WIN | C:\x<br>y |" "$t/a/stdout"'
     check "A conflict listed" 'grep -qF -- "- repo: DUP" "$t/a/stdout"'
     check "A pipe escaped" 'grep -qF "x\\|y" "$t/a/stdout"'
     check "A every api call has --hostname" '! grep "^api" "$t/a/log" | grep -qv -- "--hostname h.example"'
