@@ -7,8 +7,8 @@ plus the read-only env-audit) with Hermes' native skill loader so
 Unlike superpowers, this plugin injects no session bootstrap context: these
 skills run once, when a repo is new (env-audit on demand), and are always
 explicitly invoked. Paying for a bootstrap preamble on every first turn would
-buy nothing, and three of the six mutate a live GitHub repo, which is not something a preamble should nudge
-a model toward.
+buy nothing, and three of the six mutate a live GitHub repo, which is not
+something a preamble should nudge a model toward.
 """
 
 import os

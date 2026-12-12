@@ -124,7 +124,7 @@ OpenCode do not, so ask in the conversation and wait for a real reply. An
 auto-approve session setting is not the user's answer.
 
 The `lib/*.sh` helpers under `label-bootstrap`, `kanban-bootstrap`,
-`docs-bootstrap`, `env-audit`, and `adr-bootstrap` (POSIX sh) are plain shell with no external UX library, and run identically
+`docs-bootstrap`, and `adr-bootstrap` (POSIX sh) and `env-audit` (bash) are plain shell with no external UX library, and run identically
 on every harness. Call them; do not reimplement them. `scaffold.sh` is
 deliberately copy-paste safe — it can be run straight from a checkout without
 the plugin installed at all:
