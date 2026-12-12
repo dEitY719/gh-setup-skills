@@ -123,6 +123,7 @@ valid_repo() {
 # HTTP status -> access label.
 classify() {
     case "$1" in
+    ok) printf 'ok' ;;
     403) printf 'no access (HTTP 403)' ;;
     404 | 422) printf 'not found (HTTP %s)' "$1" ;;
     *) printf 'error (HTTP %s)' "$1" ;;
@@ -135,7 +136,7 @@ classify() {
 # (ok | HTTP code of a page-1 failure) and COLLECT_COUNT. A failure on any page
 # >= 2 is fatal: a silently partial list is the bug this skill exists to stop.
 collect() {
-    local endpoint="$1" jq="$2" out="$3" page=1 body err code total="" rows
+    local endpoint="$1" jq="$2" out="$3" page=1 body err code total=""
     : >"$out"
     COLLECT_STATUS=ok
     COLLECT_COUNT=0
@@ -154,9 +155,8 @@ collect() {
         fi
         [ "$page" -eq 1 ] && total="${body%%$'\n'*}"
         # The first line of EVERY page is total_count; a page holding only it is empty.
-        rows="$(printf '%s\n' "$body" | tail -n +2)"
-        [ -n "$rows" ] || break
-        printf '%s\n' "$rows" >>"$out"
+        [[ "$body" == *$'\n'* ]] || break
+        printf '%s\n' "${body#*$'\n'}" >>"$out"
         page=$((page + 1))
     done
     COLLECT_COUNT="$(wc -l <"$out" | tr -d ' ')"
@@ -179,19 +179,16 @@ T_SCOUNT=()
 # $1 label, $2 endpoint prefix (+ "variables" / "secrets"), $3 "org" when a
 # 403/404/422 is a legitimate answer rather than an incomplete report.
 collect_tier() {
-    local i=${#T_LABEL[@]} kind
+    local i=${#T_LABEL[@]} s
     T_LABEL+=("$1")
-    for kind in vars secrets; do
-        if [ "$kind" = vars ]; then
-            collect "${2}variables" "$JQ_VARS" "$TMP/$i.vars"
-            T_VSTAT+=("$COLLECT_STATUS")
-            T_VCOUNT+=("$COLLECT_COUNT")
-        else
-            collect "${2}secrets" "$JQ_SECRETS" "$TMP/$i.secrets"
-            T_SSTAT+=("$COLLECT_STATUS")
-            T_SCOUNT+=("$COLLECT_COUNT")
-        fi
-        case "$COLLECT_STATUS" in
+    collect "${2}variables" "$JQ_VARS" "$TMP/$i.vars"
+    T_VSTAT+=("$COLLECT_STATUS")
+    T_VCOUNT+=("$COLLECT_COUNT")
+    collect "${2}secrets" "$JQ_SECRETS" "$TMP/$i.secrets"
+    T_SSTAT+=("$COLLECT_STATUS")
+    T_SCOUNT+=("$COLLECT_COUNT")
+    for s in "${T_VSTAT[$i]}" "${T_SSTAT[$i]}"; do
+        case "$s" in
         ok) ;;
         403 | 404 | 422) [ "${3:-}" = org ] || INCOMPLETE=true ;;
         *) INCOMPLETE=true ;;
@@ -203,14 +200,10 @@ collect_tier() {
 
 access_of() {
     local v="${T_VSTAT[$1]}" s="${T_SSTAT[$1]}"
-    if [ "$v" = ok ] && [ "$s" = ok ]; then
-        printf 'ok'
-    elif [ "$v" = "$s" ]; then
+    if [ "$v" = "$s" ]; then
         classify "$v"
     else
-        printf 'variables: %s; secrets: %s' \
-            "$([ "$v" = ok ] && echo ok || classify "$v")" \
-            "$([ "$s" = ok ] && echo ok || classify "$s")"
+        printf 'variables: %s; secrets: %s' "$(classify "$v")" "$(classify "$s")"
     fi
 }
 
@@ -343,7 +336,7 @@ main() {
     TMP="$(mktemp -d)"
     TV="" TS=""
     trap 'rm -rf "$TMP" ${TV:+"$TV"} ${TS:+"$TS"}' EXIT
-    local repo_id envs env
+    local repo_id env
     repo_id="$(gh api --hostname "$HOST" "repos/$REPO" --jq .id 2>/dev/null </dev/null)" ||
         die "cannot read repos/$REPO on $HOST (repo id); check the name and token"
     [[ "$repo_id" =~ ^[0-9]+$ ]] || die "unexpected repo id for $REPO: $repo_id"
@@ -357,11 +350,10 @@ main() {
         ENV_DISCOVERY="$COLLECT_STATUS"
         INCOMPLETE=true
     else
-        envs="$(cat "$TMP/envs")"
         while IFS= read -r env; do
             [ -n "$env" ] || continue
             collect_tier "env: $env" "repositories/$repo_id/environments/$(uri_encode "$env")/"
-        done <<<"$envs"
+        done <"$TMP/envs"
     fi
 
     local base="$OUT_DIR/${REPO//\//-}"
