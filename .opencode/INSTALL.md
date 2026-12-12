@@ -6,6 +6,8 @@
 - An authenticated `gh` CLI with write access to the repo you are bootstrapping
 - For `kanban-bootstrap`: the `project` token scope
   (`gh auth refresh -h <host> -s project`) and `jq`
+- For `env-audit`: `gh` authenticated for the target host with collaborator
+  (read) access; it never writes to GitHub
 - `docs-bootstrap` and `adr-bootstrap` need neither — a shell and a writable directory is enough
 
 ## Installation
@@ -20,7 +22,7 @@ project-level):
 ```
 
 Restart OpenCode. The plugin installs through OpenCode's plugin manager and
-registers all five skills.
+registers all six skills.
 
 OpenCode uses its own plugin install. If you also use Claude Code, Codex, or
 another harness, install this plugin separately for each one.
@@ -80,6 +82,9 @@ Two things to know here:
   status section and nothing else.
 - `add-ai-metrics` is idempotent — it skips a card that already has an
   `<!-- ai-metrics -->` block and never modifies bytes outside that block.
+- `env-audit` is read-only (GET only, `--hostname` on every call). A tier
+  marked `no access` / `not found` was not collected — never report it as
+  empty.
 
 ## Troubleshooting
 

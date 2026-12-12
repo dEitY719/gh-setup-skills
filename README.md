@@ -1,10 +1,10 @@
 # gh-setup-skills
 
-Five skills for one-time GitHub repo initialization — the ones you run once,
+Six skills for GitHub repo initialization and inspection — mostly the ones you run once,
 when standing up a new repo, rather than on every commit. Sync its labels to the
 standard label SSOT, create and wire the Projects v2 kanban board, scaffold the
-standard `docs/` tree, install an ADR system in `docs/adr/`, and backfill the ai-metrics footer onto cards that
-predate automatic capture. Packaged as a single plugin named `gh-setup`,
+standard `docs/` tree, install an ADR system in `docs/adr/`, backfill the ai-metrics footer onto cards that
+predate automatic capture, and audit every Actions variable and secret the repo can see. Packaged as a single plugin named `gh-setup`,
 installable on six coding-agent harnesses.
 
 Unlike its sibling [`harness-skills`](https://github.com/dEitY719/harness-skills),
@@ -20,6 +20,7 @@ this repo owns no shared assets — it links out for the
 | `docs-bootstrap` | `/gh-setup:docs-bootstrap [path] [--check\|--apply\|--dry-run] [--force]` | Scaffolds the 8-leaf kind-split `docs/` tree (`adr`, `product`, `design`, `architecture/{system,features}`, `testing`, `guides`, `public`), a `.gitkeep` per leaf, and one policy `docs/README.md`. Dry-run by default. |
 | `adr-bootstrap` | `/gh-setup:adr-bootstrap [path] [scaffold\|new "<title>"\|supersede <ref> "<title>"\|--check] [--apply] [--lang ko\|en]` | Fills the empty `docs/adr/` that `docs-bootstrap` creates (or none, or a populated one): a rules `README.md` and a template, then `new` numbers the next ADR as highest + 1, `supersede` records the replacement in the old ADR's status section with one line, and `--check` reports duplicate numbers, bad names, missing status and broken supersede references. Dry-run by default. |
 | `add-ai-metrics` | `/gh-setup:add-ai-metrics [<targets>] [--type issue\|PR] [--date <d>] [--pace] [--limit] [--budget] [--dry-run]` | Retrofits the `tokens · human-h · ai-min` footer onto Issues/PRs created before capture was automatic. Idempotent — a card that already has the block is skipped, and bytes outside it are never touched. |
+| `env-audit` | `/gh-setup:env-audit [owner/repo] [--host HOST] [--out-dir DIR]` | Read-only audit of every Actions variable (with value) and secret (name and update time) the repo can see across the org, repo, and every environment tier. Paginates to an empty page with a `total_count` cross-check (a GHES caps pages at 30 rows), reports an inaccessible tier as such rather than as empty, flags same-scope variable/secret name conflicts, and writes `<owner>-<repo>-gh-env-{variables,secrets}.md` to `--out-dir`. |
 
 `kanban-bootstrap` and `label-bootstrap` are a pair: the board skill invokes the
 label skill by name in Step 4 rather than carrying its own inline label
@@ -29,6 +30,9 @@ logic, so there is one label SSOT and one force-sync policy.
 `add-ai-metrics` is the odd one out in tempo: it is a backfill, run once against
 a repo's history, not part of standing a repo up. It is here because it is the
 same kind of job — a one-shot pass over a repo, not a per-commit habit.
+`env-audit` shares that tempo: repeatable whenever you need to check a repo's
+Actions configuration, and here because inspecting repo configuration is the
+same domain.
 
 ### Visual guides and worked examples (GitHub Pages)
 
@@ -49,6 +53,7 @@ Each page is generated from a Markdown source under
 | `docs-bootstrap` | Nothing but a shell and a writable target directory. No network, no `gh`. `--help` does not even touch the filesystem. |
 | `adr-bootstrap` | Same as `docs-bootstrap`: a POSIX shell and a writable target directory. No network, no `gh`, no git. |
 | `add-ai-metrics` | An authenticated `gh` CLI with write access. Resolves the target repo from the git remote; a missing remote is a stop, never a silent fallback. |
+| `env-audit` | An authenticated `gh` CLI for the target host (collaborator access to the repo; GitHub requires it to list Actions variables and secrets). Repo and host resolve from `owner/repo` and `--host`, else from `origin`; no remote and no argument is a stop. Read-only. |
 
 ## Install
 
@@ -107,6 +112,7 @@ read the one file for the harness you are on.
 | `docs-bootstrap` | full | full | full | full | full | full |
 | `adr-bootstrap` | full | full | full | full | full | full |
 | `add-ai-metrics` | full | full, confirm in chat | full | full on Gemini, confirm in chat on Antigravity | full, confirm in chat | full, confirm in chat |
+| `env-audit` | full | full | full | full | full | full |
 
 *confirm in chat* — two steps ask a question before proceeding:
 `kanban-bootstrap` asks once whether to hide the reserved columns when the repo
@@ -118,7 +124,7 @@ OpenCode do not, so ask in the conversation and wait for a real reply. An
 auto-approve session setting is not the user's answer.
 
 The `lib/*.sh` helpers under `label-bootstrap`, `kanban-bootstrap`,
-`docs-bootstrap`, and `adr-bootstrap` (POSIX sh) are plain shell with no external UX library, and run identically
+`docs-bootstrap`, `env-audit`, and `adr-bootstrap` (POSIX sh) are plain shell with no external UX library, and run identically
 on every harness. Call them; do not reimplement them. `scaffold.sh` is
 deliberately copy-paste safe — it can be run straight from a checkout without
 the plugin installed at all:
@@ -127,6 +133,7 @@ the plugin installed at all:
 bash skills/docs-bootstrap/lib/scaffold.sh ~/code/my-new-service --apply
 sh skills/adr-bootstrap/lib/adr.sh ~/code/my-new-service --apply
 bash skills/label-bootstrap/lib/label-bootstrap.sh --repo owner/repo --dry-run
+bash skills/env-audit/lib/env-audit.sh owner/repo --out-dir /tmp
 ```
 
 ## Shared assets
@@ -151,7 +158,7 @@ Manifests live at the repo root and all point at one flat `skills/` directory:
 
 ```
 .
-├── skills/{label-bootstrap,kanban-bootstrap,docs-bootstrap,adr-bootstrap,add-ai-metrics}/
+├── skills/{label-bootstrap,kanban-bootstrap,docs-bootstrap,adr-bootstrap,add-ai-metrics,env-audit}/
 │   ├── SKILL.md
 │   ├── references/
 │   └── lib/                                     (add-ai-metrics has none)

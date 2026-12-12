@@ -1,9 +1,10 @@
 # gh-setup — skill index
 
-Five one-time repo-initialization skills. Each lives in this extension's
+Six skills: five one-time repo-initialization skills plus the read-only
+`env-audit`. Each lives in this extension's
 `skills/` directory. They are explicitly invoked, never ambient: load the one
 that matches the request by reading its `SKILL.md`, then follow it. Do not load
-all five.
+all six.
 
 | Skill | Read | Use when |
 |-------|------|----------|
@@ -12,9 +13,10 @@ all five.
 | `docs-bootstrap` | `@./skills/docs-bootstrap/SKILL.md` | Scaffolding the standard kind-split `docs/` tree into an empty or new repo. Never for migrating a populated `docs/`. |
 | `adr-bootstrap` | `@./skills/adr-bootstrap/SKILL.md` | Installing or using an ADR system in `docs/adr/`: rules README and template, numbering a new ADR, superseding one, or auditing with `--check`. |
 | `add-ai-metrics` | `@./skills/add-ai-metrics/SKILL.md` | Backfilling the ai-metrics footer onto Issues/PRs that predate automatic capture. New cards get it automatically — this is the gap-filler only. |
+| `env-audit` | `@./skills/env-audit/SKILL.md` | Listing every Actions variable and secret a repo can see (org / repo / every environment), paginated to completion. Read-only; never replace it with a one-shot `gh api` lookup. |
 
 Each skill's `references/` directory holds the detail it loads on demand, and
-four of the five keep their deterministic steps in `lib/*.sh`. `SKILL.md` says
+five of the six keep their deterministic steps in `lib/*.sh`. `SKILL.md` says
 which file to read and which script to run, and when. Do not read `references/`
 up front, and do not reimplement `lib/` in prose.
 
@@ -24,6 +26,10 @@ up front, and do not reimplement `lib/` in prose.
   access to the target repo. `label-bootstrap` resolves the repo from `--repo`
   or `gh repo view`; `add-ai-metrics` resolves it from the git remote and stops
   if there is none, rather than falling back silently.
+- **`env-audit`** — an authenticated `gh` CLI for the target host with
+  collaborator access. Repo and host come from `owner/repo` / `--host`, else
+  from `origin`; no remote and no argument is a stop. Every call is a GET with
+  `--hostname`.
 - **`kanban-bootstrap`** — `gh` with the `project` token scope
   (`gh auth refresh -h <host> -s project`) and `jq`. It always targets `origin`,
   derives `$HOST` from that remote's URL, and carries `GH_HOST` on every call:
@@ -87,3 +93,6 @@ On Antigravity read `antigravity-tools.md` in that same directory instead —
   `<!-- ai-metrics -->` block, and leave every byte outside that block
   untouched. Always pass `--repo`. A per-card failure is logged and the loop
   continues; `--limit` and `--budget` stop it early and print a resume hint.
+- `env-audit` is read-only: GET only, `--hostname` on every call. A tier
+  marked `no access` / `not found` was not collected — never report it as
+  empty. Relay `WARN:` lines; exit 2 means the report is incomplete.
