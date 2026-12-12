@@ -7,7 +7,9 @@ text. Edit `CLAUDE.md`; never replace the symlink with a second copy.
 ## What this repo is
 
 A single-plugin skill marketplace. The plugin is named `gh-setup` and it bundles
-the five skills you run **once, when a repo is new** — not on every commit:
+six skills: five you run **once, when a repo is new** — not on every commit —
+plus the read-only `env-audit`, which you run whenever you need to inspect a
+repo's Actions configuration:
 
 | Skill | Artifact it creates | Role |
 |-------|---------------------|------|
@@ -16,8 +18,9 @@ the five skills you run **once, when a repo is new** — not on every commit:
 | `docs-bootstrap` | `docs/` tree | Scaffolds the 8-leaf kind-split tree plus one policy `README.md`. Empty folders only. |
 | `adr-bootstrap` | `docs/adr/` records | Writes the ADR rules README and template, numbers new ADRs (highest + 1), records supersession, audits with `--check`. |
 | `add-ai-metrics` | Issue/PR bodies | Backfills the `tokens · human-h · ai-min` footer onto cards created before capture was automatic. |
+| `env-audit` | Report + two `/tmp` files | Lists every Actions variable and secret the repo can see (org / repo / every environment), paginated to completion. Read-only. |
 
-Three of the five write to a live GitHub repo that already has issues, PRs, and
+Three of the six write to a live GitHub repo that already has issues, PRs, and
 labels attached to them. That is why every safety contract below is a hard rule
 rather than a preference: a bad label prune or a rewritten issue body is not
 something the user can undo from the CLI.
@@ -95,7 +98,7 @@ point.
   `gh-pr:merge-train`, `gh:pr-resolve-conflict` → `gh-resolve:conflict`,
   `gh:pr-resolve-ci-fail` → `gh-resolve:ci-fail`, `devx:pr-review-all` →
   `gh-verify:review-all`. Verify a name against that repo's
-  `.claude-plugin/plugin.json` + `skills/<dir>/` before citing it; only the five
+  `.claude-plugin/plugin.json` + `skills/<dir>/` before citing it; only the six
   siblings inside `skills/` take the `gh-setup:` prefix. The one exception is
   the `<!-- ai-metrics:gh-pr -->` / `<!-- ai-metrics:gh-add-ai-metrics -->`
   footer markers — those are an interop wire format shared with the skills
@@ -108,11 +111,11 @@ point.
   exactly on the limit and `add-ai-metrics` one line under, so any addition to
   those two needs a matching cut.
 - **Description budget.** CI sums every skill description and fails past 5,440
-  characters — Codex's context budget. The current total is about 1,080. Keep new
+  characters — Codex's context budget. The current total is about 1,370. Keep new
   descriptions tight anyway.
 - **`lib/*.sh` is the contract, not a suggestion.** `label-bootstrap.sh`,
-  `setup.sh`, `scaffold.sh`, and `adr.sh` hold the deterministic half of four of
-  these skills. Wrap them, do not rewrite them: surface their `[OK]` / `[FAIL]` lines
+  `setup.sh`, `scaffold.sh`, `adr.sh`, and `env-audit.sh` hold the deterministic
+  half of five of these skills. Wrap them, do not rewrite them: surface their `[OK]` / `[FAIL]` lines
   and their dry-run plans verbatim, and never swallow a warning to keep an exit
   code clean. CI shellchecks them at `--severity=warning`.
 
@@ -151,10 +154,18 @@ These are acceptance criteria carried over from dotfiles, not advice:
   block, it does not blindly overwrite the body. Per-card failures are logged
   and the loop continues; `--limit` and `--budget` stop it early with a resume
   hint, since the run is idempotent.
+- **`env-audit` is read-only.** Every `gh api` call is a `GET` and carries
+  `--hostname`. Every list is paginated to an empty page and cross-checked
+  against `total_count`; a failure on page 2 or later aborts the run with no
+  partial report. An inaccessible tier is reported as `no access` /
+  `not found`, never as an empty list. The report files are written under
+  `umask 077` because the variables file holds values. Never replace the
+  script with a one-shot `gh api` lookup — that is the silent first-page
+  truncation the skill exists to prevent.
 
 ## Harness portability
 
-These five are unusually portable: they are `gh` CLI calls, `lib/*.sh` scripts,
+These six are unusually portable: they are `gh` CLI calls, `lib/*.sh` scripts,
 and file writes. None of them uses `WebFetch` or depends on `AskUserQuestion`.
 `kanban-bootstrap` delegates its label step to `gh-setup:label-bootstrap` **by
 skill name**, never by a `../` path (a single-skill install has no sibling
